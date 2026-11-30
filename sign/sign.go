@@ -25,7 +25,7 @@ const (
 	Version = "1"
 
 	domainType    = "EIP712Domain(string name,string version,uint256 chainId)"
-	orderType     = "Order(address trader,uint64 market,uint8 side,uint16 price,uint64 qty,uint8 tif,bool postOnly,uint256 salt)"
+	orderType     = "Order(address trader,uint64 market,uint8 side,uint16 price,uint64 qty,uint8 tif,bool postOnly,uint64 maxCost,uint256 salt)"
 	cancelType    = "Cancel(bytes32 order)"
 	cancelAllType = "CancelAll(address trader,uint64 market,uint64 timestamp)"
 	withdrawType  = "Withdraw(address trader,uint64 amount,uint64 fee,uint64 nonce)"
@@ -69,7 +69,9 @@ type CancelAll struct {
 // Order is an order as the trader signs it; its JSON form is the request
 // body. Market is the market's id (see flow.MarketID); Side, Price, Qty
 // and TIF are as flow's (side 1 buy, 2 sell; tif 1 GTC, 2 IOC, 3 FOK;
-// price in 0.001 USD). Salt makes otherwise equal orders distinct.
+// price in 0.001 USD). MaxCost, in µUSD, caps what the order spends: per
+// contract its price (a sell's 1 − price) plus the taker fee; 0 for no cap,
+// and not with FOK. Salt makes otherwise equal orders distinct.
 type Order struct {
 	Trader   common.Address        `json:"trader"`
 	Market   uint64                `json:"market"`
@@ -78,6 +80,7 @@ type Order struct {
 	Qty      uint64                `json:"qty"`
 	TIF      uint8                 `json:"tif"`
 	PostOnly bool                  `json:"postOnly"`
+	MaxCost  uint64                `json:"maxCost,omitempty"`
 	Salt     *math.HexOrDecimal256 `json:"salt"`
 }
 
@@ -115,6 +118,7 @@ func (d Domain) OrderHash(o Order) (common.Hash, error) {
 		word(o.Qty),
 		word(uint64(o.TIF)),
 		word(postOnly),
+		word(o.MaxCost),
 		math.U256Bytes(new(big.Int).Set(salt)),
 	)
 	return d.digest(s), nil

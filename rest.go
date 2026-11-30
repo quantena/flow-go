@@ -155,7 +155,7 @@ type Placed struct {
 	Filled   Qty         `json:"filled"`
 	Rested   Qty         `json:"rested"`
 	Canceled Qty         `json:"canceled"`
-	Reason   string      `json:"reason,omitempty"` // of the cancel: ioc, fok, postOnly, selfTrade
+	Reason   string      `json:"reason,omitempty"` // of the cancel: ioc, fok, postOnly, selfTrade, maxCost
 	Fee      Micros      `json:"fee"`
 	Fills    []Lot       `json:"fills"`
 }

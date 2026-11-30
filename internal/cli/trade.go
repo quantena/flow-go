@@ -16,6 +16,7 @@ func runOrder(ctx context.Context, r *runner, args []string) error {
 	ioc := fs.Bool("ioc", false, "")
 	fok := fs.Bool("fok", false, "")
 	postOnly := fs.Bool("post-only", false, "")
+	maxCost := fs.String("max-cost", "", "")
 	args, err := parse(fs, args)
 	if err != nil || len(args) != 3 || *ioc && *fok {
 		return errUsage
@@ -41,6 +42,11 @@ func runOrder(ctx context.Context, r *runner, args []string) error {
 		return fmt.Errorf("quantity %q: want a positive number of contracts", args[2])
 	}
 	o.Qty = flow.Qty(qty)
+	if *maxCost != "" {
+		if o.MaxCost, err = parseUSD(*maxCost); err != nil {
+			return err
+		}
+	}
 	p, err := r.c.Place(ctx, o)
 	if err != nil {
 		return err

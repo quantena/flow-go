@@ -28,8 +28,8 @@ reads
   history trades|payouts|deposits|withdrawals [address] [--limit n] [--before cursor]
 
 trading (FLOW_KEY)
-  buy <market> <price> <qty> [--ioc | --fok] [--post-only]
-  sell <market> <price> <qty> [--ioc | --fok] [--post-only]
+  buy <market> <price> <qty> [--ioc | --fok] [--post-only] [--max-cost usd]
+  sell <market> <price> <qty> [--ioc | --fok] [--post-only] [--max-cost usd]
   cancel <order hash>
   cancel-all [market]                    every market by default
   deposit <usd>                          on chain (FLOW_RPC_URL)

@@ -23,6 +23,7 @@ func testOrder() Order {
 		Qty:      25,
 		TIF:      1,
 		PostOnly: true,
+		MaxCost:  7_000_000,
 		Salt:     (*math.HexOrDecimal256)(new(big.Int).Lsh(big.NewInt(1), 255)),
 	}
 }
@@ -58,6 +59,7 @@ func TestOrderHashMatchesEIP712(t *testing.T) {
 		{Name: "qty", Type: "uint64"},
 		{Name: "tif", Type: "uint8"},
 		{Name: "postOnly", Type: "bool"},
+		{Name: "maxCost", Type: "uint64"},
 		{Name: "salt", Type: "uint256"},
 	}, apitypes.TypedDataMessage{
 		"trader":   o.Trader.Hex(),
@@ -67,6 +69,7 @@ func TestOrderHashMatchesEIP712(t *testing.T) {
 		"qty":      "25",
 		"tif":      "1",
 		"postOnly": true,
+		"maxCost":  "7000000",
 		"salt":     (*big.Int)(o.Salt).String(),
 	}))
 	if err != nil {
@@ -141,6 +144,7 @@ func TestOrderHashCoversFields(t *testing.T) {
 		"qty":      func(o *Order) { o.Qty++ },
 		"tif":      func(o *Order) { o.TIF = 2 },
 		"postOnly": func(o *Order) { o.PostOnly = false },
+		"maxCost":  func(o *Order) { o.MaxCost++ },
 		"salt":     func(o *Order) { o.Salt = math.NewHexOrDecimal256(1) },
 	} {
 		o := testOrder()

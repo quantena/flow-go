@@ -13,7 +13,8 @@ import (
 	"github.com/quantena/flow-go/sign"
 )
 
-// Order is an order of the trader's.
+// Order is an order of the trader's. MaxCost, if not 0, caps what it
+// spends (see sign.Order); Qty still caps the contracts.
 type Order struct {
 	Market   flow.MarketID
 	Side     flow.Side
@@ -21,6 +22,7 @@ type Order struct {
 	Qty      flow.Qty
 	TIF      flow.TIF
 	PostOnly bool
+	MaxCost  flow.Micros
 }
 
 // Place signs o with a random salt and posts it.
@@ -41,6 +43,7 @@ func (c *Client) Place(ctx context.Context, o Order) (flow.Placed, error) {
 		Qty:      uint64(o.Qty),
 		TIF:      uint8(o.TIF),
 		PostOnly: o.PostOnly,
+		MaxCost:  uint64(o.MaxCost),
 		Salt:     (*math.HexOrDecimal256)(salt),
 	}
 	h, err := d.OrderHash(so)

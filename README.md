@@ -35,8 +35,8 @@ book <market>
 account [address]
 history trades|payouts|deposits|withdrawals [address] [--limit n] [--before cursor]
 
-buy <market> <price> <qty> [--ioc | --fok] [--post-only]
-sell <market> <price> <qty> [--ioc | --fok] [--post-only]
+buy <market> <price> <qty> [--ioc | --fok] [--post-only] [--max-cost usd]
+sell <market> <price> <qty> [--ioc | --fok] [--post-only] [--max-cost usd]
 cancel <order hash>
 cancel-all [market]
 deposit <usd>
