@@ -37,6 +37,7 @@ trading (FLOW_KEY)
 
 streams
   watch markets | book <market> | trades <market> | account [address]
+  prices                                 the index prices markets settle on
 
 A market is <asset>:now, <asset>:next or <asset>:<start>, such as btc:next
 or eth:1800000000; prices are in USD, 0.001 to 0.999; quantities in
@@ -87,6 +88,7 @@ var commands = map[string]command{
 	"deposit":    {needKey | needRPC, runDeposit},
 	"withdraw":   {needMonitor | needKey, runWithdraw},
 	"watch":      {needMonitor, runWatch},
+	"prices":     {needMonitor, runPrices},
 }
 
 // errUsage asks for the usage to be shown.

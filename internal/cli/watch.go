@@ -103,3 +103,33 @@ func (r *runner) feedLine(w io.Writer, msg any) {
 		fmt.Fprintf(w, "%s fill %s: %s %d @ %s as %s, fee %s\n", stamp(m.Time), r.ref(m.Market), side(m.Side), m.Qty, price(m.Price), m.Role, usd(m.Fee))
 	}
 }
+
+// runPrices follows the index prices until interrupted.
+func runPrices(ctx context.Context, r *runner, args []string) error {
+	if len(args) != 0 {
+		return errUsage
+	}
+	p, err := r.c.Prices(ctx)
+	if err != nil {
+		return err
+	}
+	defer p.Close()
+	for {
+		e, err := p.Read()
+		if ctx.Err() != nil {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := r.line(e, func(w io.Writer) {
+			price := "none"
+			if e.Price != nil {
+				price = *e.Price
+			}
+			fmt.Fprintf(w, "%s %s %s\n", stamp(e.Time), e.Asset, price)
+		}); err != nil {
+			return err
+		}
+	}
+}

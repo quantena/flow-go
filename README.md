@@ -43,6 +43,7 @@ deposit <usd>
 withdraw <usd>
 
 watch markets | book <market> | trades <market> | account [address]
+prices
 ```
 
 A market is `<asset>:now`, `<asset>:next` or `<asset>:<start>`, such as `btc:next`; prices run from 0.001 to 0.999.
