@@ -85,6 +85,16 @@ func price(p flow.Tick) string {
 	return fmt.Sprintf("%d.%03d", p/1000, p%1000)
 }
 
+// midPrice renders a YES price in µUSD, such as a mid, to the half tick:
+// 0.500 or 0.5005.
+func midPrice(m flow.Micros) string {
+	s := fmt.Sprintf("%d.%04d", m/1_000_000, m%1_000_000/100)
+	if strings.HasSuffix(s, "0") {
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
 // parseUSD parses an amount of USD, such as 12.5, to µUSD.
 func parseUSD(s string) (flow.Micros, error) {
 	m, err := parseFixed(s, 6)

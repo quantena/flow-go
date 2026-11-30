@@ -120,14 +120,14 @@ func runAccount(ctx context.Context, r *runner, args []string) error {
 	if r.json {
 		return r.print(acct, nil)
 	}
-	mids := make(map[flow.MarketID]flow.Tick)
+	mids := make(map[flow.MarketID]flow.Micros)
 	for _, p := range acct.Positions {
 		b, err := r.c.Book(ctx, p.Market)
 		if err != nil {
 			return err
 		}
-		if len(b.Bids) > 0 && len(b.Asks) > 0 {
-			mids[p.Market] = (b.Bids[0].Price + b.Asks[0].Price) / 2
+		if m, ok := b.Mid(); ok {
+			mids[p.Market] = m
 		}
 	}
 	r.printAccount(r.out, acct, mids)
@@ -136,13 +136,19 @@ func runAccount(ctx context.Context, r *runner, args []string) error {
 
 // printAccount writes a, valuing each position at its market's mid, if
 // mids has one.
-func (r *runner) printAccount(w io.Writer, a flow.Account, mids map[flow.MarketID]flow.Tick) {
+func (r *runner) printAccount(w io.Writer, a flow.Account, mids map[flow.MarketID]flow.Micros) {
+	eq, ok := flow.Equity(a, mids)
+	equity := usd(eq)
+	if !ok {
+		equity += " (positions without a mid at cost)"
+	}
 	table(w,
 		"address\t"+a.Address.Hex(),
 		"cash\t"+usd(a.Cash),
 		"locked\t"+usd(a.Locked),
 		"available\t"+usd(a.Available),
 		"withdrawable\t"+usd(a.Withdrawable),
+		"equity at mid\t"+equity,
 	)
 	if len(a.Positions) > 0 {
 		fmt.Fprintln(w)
@@ -151,12 +157,7 @@ func (r *runner) printAccount(w io.Writer, a flow.Account, mids map[flow.MarketI
 			n := max(p.Qty, -p.Qty)
 			mid, pnl := "-", "-"
 			if m, ok := mids[p.Market]; ok {
-				// the value of the side held: YES at m, NO at 1 − m
-				v := flow.Micros(n) * flow.Micros(m) * 1000
-				if p.Qty < 0 {
-					v = flow.Micros(n)*flow.USD - v
-				}
-				mid, pnl = price(m), usd(v-p.Cost)
+				mid, pnl = midPrice(m), usd(p.PnL(m))
 			}
 			rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\t%s\t%s\t%s", r.ref(p.Market), r.slot(p.Market), position(p.Qty),
 				usd(p.Cost), usd(p.Cost/flow.Micros(n)), mid, pnl))
