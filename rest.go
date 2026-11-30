@@ -1,0 +1,203 @@
+package flow
+
+import (
+	"time"
+
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/quantena/flow-go/sign"
+)
+
+// Info is the trading service's GET /info: the chain commands are signed
+// for, the vault deposits go to and its token, the fees, the assets and
+// the length of a market's slot.
+type Info struct {
+	ChainID       uint64         `json:"chainId"`
+	Vault         common.Address `json:"vault"`
+	Token         common.Address `json:"token"`
+	FeeRateBps    int64          `json:"feeRateBps"`    // taker fee: rate × p × (1 − p) per contract
+	WithdrawalFee Micros         `json:"withdrawalFee"` // kept from every withdrawal
+	MinPayout     Micros         `json:"minPayout"`     // least a withdrawal pays out after its fee
+	Assets        []AssetInfo    `json:"assets"`
+	SlotSecs      int64          `json:"slotSecs"` // a market's length
+}
+
+// AssetInfo is an asset's code and name, such as 1 and "btc".
+type AssetInfo struct {
+	Code Asset  `json:"code"`
+	Name string `json:"name"`
+}
+
+// Lot is a quantity at a price: a fill or a book level.
+type Lot struct {
+	Price Tick `json:"price"`
+	Qty   Qty  `json:"qty"`
+}
+
+// Market is a market. It is open for orders until it closes; once settled,
+// it has an outcome.
+type Market struct {
+	ID        MarketID  `json:"id"`
+	Asset     string    `json:"asset"` // its name
+	Start     time.Time `json:"start"`
+	End       time.Time `json:"end"`
+	Open      bool      `json:"open"`
+	Threshold string    `json:"threshold,omitempty"` // price at Start, once known
+	Close     string    `json:"close,omitempty"`     // price at End, once known
+	Outcome   string    `json:"outcome,omitempty"`   // once settled: yes if Close is above Threshold, else no
+}
+
+// Book is a market's book, best prices first.
+type Book struct {
+	Bids []Lot `json:"bids"`
+	Asks []Lot `json:"asks"`
+}
+
+// Position is a net position: Qty > 0 is long YES, < 0 long NO. Cost is
+// the cash paid to open it, without fees, so Cost / |Qty| is the average
+// price paid per contract of the side held.
+type Position struct {
+	Market MarketID `json:"market"`
+	Qty    Qty      `json:"qty"`
+	Cost   Micros   `json:"cost"`
+}
+
+// Order is a resting order; Qty is what remains.
+type Order struct {
+	Hash   common.Hash `json:"hash"`
+	Market MarketID    `json:"market"`
+	Side   Side        `json:"side"`
+	Price  Tick        `json:"price"`
+	Qty    Qty         `json:"qty"`
+}
+
+// Withdrawal is a withdrawal requested.
+type Withdrawal struct {
+	ID     uint64 `json:"id"`
+	Amount Micros `json:"amount"` // debited
+	Fee    Micros `json:"fee"`    // kept from the amount
+	Payout Micros `json:"payout"` // paid to the trader
+}
+
+// Account is a trader's account. Opening a position costs its maximum
+// loss, and resting orders lock what they would cost if filled: Available
+// is the cash neither holds.
+type Account struct {
+	Address         common.Address `json:"address"`
+	Cash            Micros         `json:"cash"` // negative while in debt after a reorg
+	Locked          Micros         `json:"locked"`
+	Available       Micros         `json:"available"`
+	Withdrawable    Micros         `json:"withdrawable"`    // available beyond deposits not yet final
+	WithdrawalNonce uint64         `json:"withdrawalNonce"` // to sign the next withdrawal with
+	Positions       []Position     `json:"positions"`
+	Orders          []Order        `json:"orders"`
+	Withdrawals     []Withdrawal   `json:"withdrawals"` // requested, payment not yet confirmed
+}
+
+// Page is a page of history, newest first. Next, if set, is the key to ask
+// for the page before it with.
+type Page[T any] struct {
+	Items []T    `json:"items"`
+	Next  string `json:"next,omitempty"`
+}
+
+// Trade is a trade of an account.
+type Trade struct {
+	Time   time.Time `json:"time"`
+	Market MarketID  `json:"market"`
+	Side   Side      `json:"side"` // the account's
+	Price  Tick      `json:"price"`
+	Qty    Qty       `json:"qty"`
+	Role   string    `json:"role"` // maker or taker
+	Fee    Micros    `json:"fee"`  // paid by the account
+	PnL    Micros    `json:"pnl"`  // realized by the account closing, without fees
+}
+
+// Deposit is a deposit credited to an account or, removed, taken back
+// after a reorg.
+type Deposit struct {
+	Time    time.Time   `json:"time"`
+	ID      uint64      `json:"id"`
+	Amount  Micros      `json:"amount"`
+	Tx      common.Hash `json:"tx"`
+	Block   uint64      `json:"block"`
+	Removed bool        `json:"removed"`
+}
+
+// WithdrawalEvent is a withdrawal requested or, paid, paid by Tx.
+type WithdrawalEvent struct {
+	Time   time.Time    `json:"time"`
+	ID     uint64       `json:"id"`
+	Amount Micros       `json:"amount"` // debited
+	Fee    Micros       `json:"fee"`    // kept from the amount
+	Payout Micros       `json:"payout"` // paid to the trader
+	Paid   bool         `json:"paid"`
+	Tx     *common.Hash `json:"tx,omitempty"`
+}
+
+// Payout is what an account's position in a settled market was paid.
+type Payout struct {
+	Time      time.Time `json:"time"`
+	Market    MarketID  `json:"market"`
+	Threshold string    `json:"threshold"`
+	Close     string    `json:"close"`
+	Outcome   string    `json:"outcome"`
+	Position  Qty       `json:"position"` // > 0 YES, < 0 NO
+	Cost      Micros    `json:"cost"`     // what the position had cost
+	Amount    Micros    `json:"amount"`   // paid
+	PnL       Micros    `json:"pnl"`      // amount − cost
+}
+
+// Placed is the outcome of an order: what of it filled, at which prices,
+// rested on the book or was canceled, and why.
+type Placed struct {
+	Hash     common.Hash `json:"hash"`
+	Filled   Qty         `json:"filled"`
+	Rested   Qty         `json:"rested"`
+	Canceled Qty         `json:"canceled"`
+	Reason   string      `json:"reason,omitempty"` // of the cancel: ioc, fok, postOnly, selfTrade
+	Fee      Micros      `json:"fee"`
+	Fills    []Lot       `json:"fills"`
+}
+
+// Canceled lists the orders a cancel-all canceled.
+type Canceled struct {
+	Canceled []common.Hash `json:"canceled"`
+}
+
+// The trading service's request bodies.
+
+// PlaceRequest is the body of POST /orders.
+type PlaceRequest struct {
+	Order     sign.Order    `json:"order"`
+	Signature hexutil.Bytes `json:"signature"`
+}
+
+// CancelRequest is the body of POST /orders/{hash}/cancel.
+type CancelRequest struct {
+	Signature hexutil.Bytes `json:"signature"`
+}
+
+// CancelAllRequest is the body of POST /orders/cancel-all.
+type CancelAllRequest struct {
+	CancelAll sign.CancelAll `json:"cancelAll"`
+	Signature hexutil.Bytes  `json:"signature"`
+}
+
+// WithdrawRequest is the body of POST /withdrawals.
+type WithdrawRequest struct {
+	Withdraw  sign.Withdraw `json:"withdraw"`
+	Signature hexutil.Bytes `json:"signature"`
+}
+
+// DepositRequest is the body of POST /deposits: the transaction of a
+// deposit into the vault, to credit it without waiting for the service to
+// find it.
+type DepositRequest struct {
+	Tx common.Hash `json:"tx"`
+}
+
+// ErrorBody is the body of every refused request.
+type ErrorBody struct {
+	Error string `json:"error"`
+}

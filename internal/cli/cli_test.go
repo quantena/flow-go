@@ -1,0 +1,172 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ethereum/go-ethereum/crypto"
+	flow "github.com/quantena/flow-go"
+	"github.com/quantena/flow-go/client"
+)
+
+const (
+	btc flow.Asset = 1
+	eth flow.Asset = 2
+)
+
+var info = flow.Info{ChainID: 84532, Assets: []flow.AssetInfo{{Code: btc, Name: "btc"}, {Code: eth, Name: "eth"}}, SlotSecs: 300}
+
+func TestParseMarket(t *testing.T) {
+	r := &runner{
+		now:      func() time.Time { return time.Unix(1_800_000_123, 0) },
+		assets:   map[flow.Asset]string{btc: "btc", eth: "eth"},
+		slotSecs: 300,
+	}
+	for _, c := range []struct {
+		in   string
+		want flow.MarketID
+	}{
+		{"btc:now", flow.NewMarketID(btc, 1_800_000_000)},
+		{"eth:next", flow.NewMarketID(eth, 1_800_000_300)},
+		{"btc:1800000600", flow.NewMarketID(btc, 1_800_000_600)},
+		{"2200823255552", flow.NewMarketID(eth, 1_800_000_000)},
+	} {
+		if got, err := r.parseMarket(c.in); err != nil || got != c.want {
+			t.Errorf("%s: %d, %v; want %d", c.in, got, err, c.want)
+		}
+	}
+	for _, in := range []string{"doge:now", "btc:1800000001", "btc:", "btc:later", "1800000000", "x"} {
+		if _, err := r.parseMarket(in); err == nil {
+			t.Errorf("%s parsed", in)
+		}
+	}
+	if s := r.ref(flow.NewMarketID(eth, 1_800_000_300)); s != "eth:1800000300" {
+		t.Errorf("ref %s", s)
+	}
+}
+
+func TestUnits(t *testing.T) {
+	for in, want := range map[string]flow.Tick{"0.55": 550, ".5": 500, "0.001": 1, "0.999": 999} {
+		if got, err := parsePrice(in); err != nil || got != want {
+			t.Errorf("price %s: %d, %v", in, got, err)
+		}
+	}
+	for _, in := range []string{"1", "0", "0.0005", "-0.5", "0.5x", "", "."} {
+		if _, err := parsePrice(in); err == nil {
+			t.Errorf("price %s parsed", in)
+		}
+	}
+	for in, want := range map[string]flow.Micros{"12.5": 12_500_000, "0.000001": 1, "3": 3_000_000} {
+		if got, err := parseUSD(in); err != nil || got != want {
+			t.Errorf("usd %s: %d, %v", in, got, err)
+		}
+	}
+	for _, in := range []string{"0", "0.0000001", "-1", "1e3", "99999999999999"} {
+		if _, err := parseUSD(in); err == nil {
+			t.Errorf("usd %s parsed", in)
+		}
+	}
+	for m, want := range map[flow.Micros]string{12_500_000: "12.50", 17_500: "0.0175", -1: "-0.000001", 0: "0.00"} {
+		if got := usd(m); got != want {
+			t.Errorf("usd %d: %s, want %s", m, got, want)
+		}
+	}
+	if price(550) != "0.550" || position(-3) != "3 NO" || position(2) != "2 YES" {
+		t.Error("price or position")
+	}
+}
+
+// fake answers the info and the reads with fixed data.
+func fake(t *testing.T, m flow.MarketID) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/info":
+			json.NewEncoder(w).Encode(info)
+		case "/markets":
+			json.NewEncoder(w).Encode([]flow.Market{{ID: m, Asset: "btc", Open: true, Threshold: "97000.00"}})
+		case "/markets/2200823255552/book":
+			json.NewEncoder(w).Encode(flow.Book{Bids: []flow.Lot{{Price: 400, Qty: 2}}, Asks: []flow.Lot{{Price: 600, Qty: 1}, {Price: 650, Qty: 3}}})
+		case "/accounts/0x0000000000000000000000000000000000000002":
+			json.NewEncoder(w).Encode(flow.Account{Positions: []flow.Position{{Market: m, Qty: -2, Cost: 900_000}}})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			w.Write([]byte(`{"error":"no account"}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func run(cfg Config, args ...string) (string, error) {
+	var out bytes.Buffer
+	err := Run(context.Background(), cfg, args, &out)
+	return out.String(), err
+}
+
+func TestRun(t *testing.T) {
+	m := flow.NewMarketID(eth, 1_800_000_000)
+	url := fake(t, m).URL
+	cfg := Config{Client: client.Config{Trading: url, Monitor: url}}
+
+	out, err := run(cfg, "book", "eth:1800000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// asks above bids, the best nearest
+	if i, j, k := strings.Index(out, "0.650"), strings.Index(out, "0.600"), strings.Index(out, "0.400"); i < 0 || i > j || j > k {
+		t.Fatalf("book:\n%s", out)
+	}
+	out, err = run(cfg, "--json", "markets")
+	var ms []flow.Market
+	if err != nil || json.Unmarshal([]byte(out), &ms) != nil || len(ms) != 1 || ms[0].ID != m {
+		t.Fatalf("markets json %q, %v", out, err)
+	}
+	if out, err := run(cfg, "markets"); err != nil || !strings.Contains(out, "eth:1800000000") || !strings.Contains(out, "97000.00") {
+		t.Fatalf("markets %q, %v", out, err)
+	}
+	if _, err := run(cfg, "account", "0x0000000000000000000000000000000000000001"); err == nil || !strings.Contains(err.Error(), "no account") {
+		t.Fatalf("account: %v", err)
+	}
+	// short 2 YES (long 2 NO) for 0.90, the mid at 0.50: worth 1.00
+	out, err = run(cfg, "account", "0x0000000000000000000000000000000000000002")
+	if err != nil || !strings.Contains(out, "2 NO      0.90  0.45  0.500  0.10") {
+		t.Fatalf("account %q, %v", out, err)
+	}
+
+	// what is missing is named
+	if _, err := run(Config{}, "buy", "btc:next", "0.5", "1"); err == nil || !strings.Contains(err.Error(), "FLOW_TRADING_URL, FLOW_KEY") {
+		t.Fatalf("buy without config: %v", err)
+	}
+	if _, err := run(cfg, "account"); err == nil || !strings.Contains(err.Error(), "give an address") {
+		t.Fatalf("own account without key: %v", err)
+	}
+	key, err := crypto.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := Config{Client: cfg.Client, Key: key}
+	for _, args := range [][]string{
+		{"buy", "btc:next", "0.5"},
+		{"buy", "btc:next", "0.5", "1", "--ioc", "--fok"},
+		{"history", "orders"},
+		{"watch", "everything"},
+		{"nope"},
+	} {
+		if _, err := run(full, args...); err == nil || !strings.Contains(err.Error(), "usage:") {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	if _, err := run(full, "buy", "btc:next", "1.5", "1"); err == nil || !strings.Contains(err.Error(), "0.001 to 0.999") {
+		t.Errorf("bad price: %v", err)
+	}
+	if out, err := run(Config{}); err != nil || !strings.HasPrefix(out, "usage:") {
+		t.Errorf("no command: %q, %v", out, err)
+	}
+}
