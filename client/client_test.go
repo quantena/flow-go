@@ -154,27 +154,32 @@ func key(t *testing.T) *ecdsa.PrivateKey {
 	return k
 }
 
-func TestPrices(t *testing.T) {
+func TestTicker(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/ticker" {
+			http.NotFound(w, r)
+			return
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, ": heartbeat\n\n"+
 			"event: price\ndata: {\"asset\":\"btc\",\"price\":\"97000.12\",\"time\":\"2026-01-01T00:00:00Z\"}\n\n"+
 			"event: other\ndata: {}\n\n"+
-			"event: price\r\ndata: {\"asset\":\"eth\",\"price\":null,\"time\":\"2026-01-01T00:00:01Z\"}\r\n\r\n")
+			"event: touch\r\ndata: {\"market\":5,\"bid\":480,\"ask\":null,\"time\":\"2026-01-01T00:00:01Z\"}\r\n\r\n")
 	}))
 	defer srv.Close()
-	p, err := New(Config{Monitor: srv.URL}, nil).Prices(context.Background())
+	tk, err := New(Config{Monitor: srv.URL}, nil).Ticker(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer p.Close()
-	if e, err := p.Read(); err != nil || e.Asset != "btc" || *e.Price != "97000.12" {
+	defer tk.Close()
+	if e, err := tk.Read(); err != nil || e.(flow.PriceEvent).Asset != "btc" || *e.(flow.PriceEvent).Price != "97000.12" {
 		t.Fatalf("price %+v, %v", e, err)
 	}
-	if e, err := p.Read(); err != nil || e.Asset != "eth" || e.Price != nil {
-		t.Fatalf("no price %+v, %v", e, err)
+	e, err := tk.Read()
+	if to, ok := e.(flow.TouchEvent); err != nil || !ok || to.Market != 5 || *to.Bid != 480 || to.Ask != nil {
+		t.Fatalf("touch %+v, %v", e, err)
 	}
-	if _, err := p.Read(); err != io.EOF {
+	if _, err := tk.Read(); err != io.EOF {
 		t.Fatalf("end: %v", err)
 	}
 }

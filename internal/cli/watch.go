@@ -104,32 +104,46 @@ func (r *runner) feedLine(w io.Writer, msg any) {
 	}
 }
 
-// runPrices follows the index prices until interrupted.
-func runPrices(ctx context.Context, r *runner, args []string) error {
+// runTicker follows the index prices and the markets' touches until
+// interrupted.
+func runTicker(ctx context.Context, r *runner, args []string) error {
 	if len(args) != 0 {
 		return errUsage
 	}
-	p, err := r.c.Prices(ctx)
+	tk, err := r.c.Ticker(ctx)
 	if err != nil {
 		return err
 	}
-	defer p.Close()
+	defer tk.Close()
 	for {
-		e, err := p.Read()
+		ev, err := tk.Read()
 		if ctx.Err() != nil {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		if err := r.line(e, func(w io.Writer) {
-			price := "none"
-			if e.Price != nil {
-				price = *e.Price
-			}
-			fmt.Fprintf(w, "%s %s %s\n", stamp(e.Time), e.Asset, price)
-		}); err != nil {
+		if err := r.line(ev, func(w io.Writer) { r.tickerLine(w, ev) }); err != nil {
 			return err
 		}
+	}
+}
+
+func (r *runner) tickerLine(w io.Writer, ev any) {
+	tick := func(p *flow.Tick) string {
+		if p == nil {
+			return "-"
+		}
+		return price(*p)
+	}
+	switch e := ev.(type) {
+	case flow.PriceEvent:
+		p := "none"
+		if e.Price != nil {
+			p = *e.Price
+		}
+		fmt.Fprintf(w, "%s price %s %s\n", stamp(e.Time), e.Asset, p)
+	case flow.TouchEvent:
+		fmt.Fprintf(w, "%s touch %s %s / %s\n", stamp(e.Time), r.ref(e.Market), tick(e.Bid), tick(e.Ask))
 	}
 }
