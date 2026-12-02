@@ -11,15 +11,16 @@ import (
 	flow "github.com/quantena/flow-go"
 )
 
-// parseMarket parses a market as <asset>:now (the slot under way),
-// <asset>:next (the slot after) or <asset>:<start> (Unix seconds), or as
-// its id.
+// parseMarket parses a market as <asset>:<offset> (the start of its
+// window: Unix seconds for a price asset, game seconds for a score asset),
+// for a price asset also <asset>:now (the window under way) and
+// <asset>:next (the window after), or as its id.
 func (r *runner) parseMarket(s string) (flow.MarketID, error) {
 	name, when, ok := strings.Cut(s, ":")
 	if !ok {
 		id, err := strconv.ParseUint(s, 10, 64)
 		if err != nil {
-			return 0, fmt.Errorf("market %q: want <asset>:now, <asset>:next, <asset>:<start> or an id", s)
+			return 0, fmt.Errorf("market %q: want <asset>:<offset>, <asset>:now, <asset>:next or an id", s)
 		}
 		if _, ok := r.assets[flow.MarketID(id).Asset()]; !ok {
 			return 0, fmt.Errorf("market %q: unknown asset", s)
@@ -30,45 +31,61 @@ func (r *runner) parseMarket(s string) (flow.MarketID, error) {
 	if !ok {
 		return 0, fmt.Errorf("market %q: unknown asset %q", s, name)
 	}
-	cur := r.now().Unix() / r.slotSecs * r.slotSecs
-	var start int64
-	switch when {
-	case "now":
-		start = cur
-	case "next":
-		start = cur + r.slotSecs
-	default:
-		var err error
-		if start, err = strconv.ParseInt(when, 10, 64); err != nil || start <= 0 || start%r.slotSecs != 0 {
-			return 0, fmt.Errorf("market %q: the start must be Unix seconds on a %ds boundary", s, r.slotSecs)
+	w := a.WindowSecs
+	if when == "now" || when == "next" {
+		if a.Kind != flow.KindPrice {
+			return 0, fmt.Errorf("market %q: %s and next are for price assets", s, when)
 		}
+		cur := r.now().Unix() / w * w
+		if when == "next" {
+			cur += w
+		}
+		return flow.NewMarketID(a.Code, uint32(cur)), nil
 	}
-	return flow.NewMarketID(a, start), nil
+	off, err := strconv.ParseUint(when, 10, 32)
+	if err != nil || off%uint64(w) != 0 {
+		return 0, fmt.Errorf("market %q: the offset must be a multiple of %ds", s, w)
+	}
+	return flow.NewMarketID(a.Code, uint32(off)), nil
 }
 
-// asset returns the asset named name.
-func (r *runner) asset(name string) (flow.Asset, bool) {
-	for a, n := range r.assets {
-		if n == name {
+// asset returns the asset named name, in any case.
+func (r *runner) asset(name string) (flow.AssetInfo, bool) {
+	for _, a := range r.assets {
+		if strings.EqualFold(a.Name, name) {
 			return a, true
 		}
 	}
-	return 0, false
+	return flow.AssetInfo{}, false
 }
 
 // ref renders a market id as parseMarket reads it.
 func (r *runner) ref(id flow.MarketID) string {
-	name, ok := r.assets[id.Asset()]
-	if !ok {
-		name = fmt.Sprintf("asset%d", id.Asset())
+	name := fmt.Sprintf("asset%d", id.Asset())
+	if a, ok := r.assets[id.Asset()]; ok {
+		name = a.Name
 	}
-	return name + ":" + strconv.FormatInt(id.Start(), 10)
+	return name + ":" + strconv.FormatUint(uint64(id.Offset()), 10)
 }
 
-// slot renders a market's slot, in UTC.
-func (r *runner) slot(id flow.MarketID) string {
-	s := time.Unix(id.Start(), 0).UTC()
-	return s.Format("Jan 02 15:04") + "–" + s.Add(time.Duration(r.slotSecs)*time.Second).Format("15:04")
+// window renders market id's window: wall-clock time in UTC for a price
+// market, game time for a score market.
+func (r *runner) window(id flow.MarketID) string {
+	a, ok := r.assets[id.Asset()]
+	if !ok {
+		return "-"
+	}
+	from := int64(id.Offset())
+	if a.Kind == flow.KindScore {
+		return gameTime(from) + "–" + gameTime(from+a.WindowSecs)
+	}
+	s := time.Unix(from, 0).UTC()
+	return s.Format("Jan 02 15:04") + "–" + s.Add(time.Duration(a.WindowSecs)*time.Second).Format("15:04")
+}
+
+// gameTime renders seconds of game time as minutes and seconds.
+func gameTime(s int64) string {
+	return fmt.Sprintf("%d:%02d", s/60, s%60)
 }
 
 // parsePrice parses a contract's price in USD, such as 0.55, to ticks of

@@ -41,7 +41,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/info":
 		f.infos.Add(1)
-		reply(flow.Info{ChainID: chainID, WithdrawalFee: 10_000, Assets: []flow.AssetInfo{{Code: 1, Name: "btc"}}, SlotSecs: 300})
+		reply(flow.Info{ChainID: chainID, WithdrawalFee: 10_000, Assets: []flow.AssetInfo{{Code: 1, Name: "BTC", Kind: flow.KindPrice, WindowSecs: 300}}})
 	case r.URL.Path == "/orders":
 		var req flow.PlaceRequest
 		json.NewDecoder(r.Body).Decode(&req)

@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"strings"
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -21,10 +20,6 @@ func runInfo(ctx context.Context, r *runner, args []string) error {
 	if err != nil {
 		return err
 	}
-	var names []string
-	for _, a := range info.Assets {
-		names = append(names, a.Name)
-	}
 	return r.print(info, func(w io.Writer) {
 		table(w,
 			fmt.Sprintf("chain\t%d", info.ChainID),
@@ -33,9 +28,13 @@ func runInfo(ctx context.Context, r *runner, args []string) error {
 			fmt.Sprintf("taker fee\t%d bps × p × (1 − p) per contract", info.FeeRateBps),
 			"withdrawal fee\t"+usd(info.WithdrawalFee),
 			"min payout\t"+usd(info.MinPayout),
-			"assets\t"+strings.Join(names, ", "),
-			fmt.Sprintf("slot\t%ds", info.SlotSecs),
 		)
+		rows := []string{"ASSET\tCODE\tKIND\tWINDOW"}
+		for _, a := range info.Assets {
+			rows = append(rows, fmt.Sprintf("%s\t%d\t%s\t%ds", a.Name, a.Code, a.Kind, a.WindowSecs))
+		}
+		fmt.Fprintln(w)
+		table(w, rows...)
 	})
 }
 
@@ -65,18 +64,22 @@ func runMarkets(ctx context.Context, r *runner, args []string) error {
 
 func (r *runner) markets(w io.Writer, ms []flow.Market) {
 	now := r.now()
-	rows := []string{"MARKET\tSLOT (UTC)\tSTATE\tTHRESHOLD\tCLOSE\tOUTCOME"}
+	rows := []string{"MARKET\tWINDOW\tSTATE\tTHRESHOLD\tCLOSE\tOUTCOME"}
 	for _, m := range ms {
 		state := "closed"
 		switch {
 		case m.Outcome != "":
 			state = "settled"
-		case m.Open && now.Before(m.Start):
+		case m.Open && m.Price != nil && now.Before(m.Price.Start):
 			state = "ahead"
 		case m.Open:
 			state = "open"
 		}
-		rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\t%s\t%s", r.ref(m.ID), r.slot(m.ID), state, dash(m.Threshold), dash(m.Close), dash(m.Outcome)))
+		var th, cl string
+		if m.Price != nil {
+			th, cl = m.Price.Threshold, m.Price.Close
+		}
+		rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\t%s\t%s", r.ref(m.ID), r.window(m.ID), state, dash(th), dash(cl), dash(m.Outcome)))
 	}
 	table(w, rows...)
 }
@@ -152,14 +155,14 @@ func (r *runner) printAccount(w io.Writer, a flow.Account, mids map[flow.MarketI
 	)
 	if len(a.Positions) > 0 {
 		fmt.Fprintln(w)
-		rows := []string{"MARKET\tSLOT (UTC)\tPOSITION\tCOST\tAVG\tMID\tPNL AT MID"}
+		rows := []string{"MARKET\tWINDOW\tPOSITION\tCOST\tAVG\tMID\tPNL AT MID"}
 		for _, p := range a.Positions {
 			n := max(p.Qty, -p.Qty)
 			mid, pnl := "-", "-"
 			if m, ok := mids[p.Market]; ok {
 				mid, pnl = midPrice(m), usd(p.PnL(m))
 			}
-			rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\t%s\t%s\t%s", r.ref(p.Market), r.slot(p.Market), position(p.Qty),
+			rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\t%s\t%s\t%s", r.ref(p.Market), r.window(p.Market), position(p.Qty),
 				usd(p.Cost), usd(p.Cost/flow.Micros(n)), mid, pnl))
 		}
 		table(w, rows...)

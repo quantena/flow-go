@@ -10,7 +10,7 @@ Go SDK and command line for flow.
 c := client.New(client.Config{Trading: tradingURL, Monitor: monitorURL}, key)
 info, err := c.Info(ctx)
 placed, err := c.Place(ctx, client.Order{
-	Market: flow.NewMarketID(info.Assets[0].Code, start),
+	Market: flow.NewMarketID(info.Assets[0].Code, offset), // a price asset's: its window's start, Unix seconds
 	Side:   flow.Buy, Price: 550, Qty: 10, TIF: flow.GTC,
 })
 ```
@@ -46,7 +46,7 @@ watch markets | book <market> | trades <market> | account [address]
 ticker
 ```
 
-A market is `<asset>:now`, `<asset>:next` or `<asset>:<start>`, such as `btc:next`; prices run from 0.001 to 0.999.
+A market is `<asset>:<offset>`, the start of its window (Unix seconds for a price asset, game seconds for a score asset), such as `NHL_TB_MON_261202:900`; a price asset's is also `<asset>:now` or `<asset>:next`, such as `BTC:next`. Prices run from 0.001 to 0.999.
 
 ## License
 

@@ -4,8 +4,11 @@ import "testing"
 
 func TestMarketID(t *testing.T) {
 	id := NewMarketID(2, 1_800_000_000)
-	if id != 2200823255552 || id.Asset() != 2 || id.Start() != 1_800_000_000 {
-		t.Fatalf("id %d: asset %d, start %d", id, id.Asset(), id.Start())
+	if id != 2<<32|1_800_000_000 || id.Asset() != 2 || id.Offset() != 1_800_000_000 {
+		t.Fatalf("id %d: asset %d, offset %d", id, id.Asset(), id.Offset())
+	}
+	if id := NewMarketID(1<<32-1, 1<<32-1); id.Asset() != 1<<32-1 || id.Offset() != 1<<32-1 {
+		t.Fatalf("id %d: asset %d, offset %d", id, id.Asset(), id.Offset())
 	}
 }
 

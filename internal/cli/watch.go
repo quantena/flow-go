@@ -80,7 +80,11 @@ func (r *runner) feedLine(w io.Writer, msg any) {
 		fmt.Fprintf(w, "markets (seq %d)\n", m.Seq)
 		r.markets(w, m.Markets)
 	case *flow.SettledMsg:
-		fmt.Fprintf(w, "settled %s: %s (threshold %s, close %s)\n", r.ref(m.Market.ID), m.Market.Outcome, m.Market.Threshold, m.Market.Close)
+		if p := m.Market.Price; p != nil {
+			fmt.Fprintf(w, "settled %s: %s (threshold %s, close %s)\n", r.ref(m.Market.ID), m.Market.Outcome, p.Threshold, p.Close)
+		} else {
+			fmt.Fprintf(w, "settled %s: %s\n", r.ref(m.Market.ID), m.Market.Outcome)
+		}
 	case *flow.BookMsg:
 		fmt.Fprintf(w, "book %s (seq %d)\n", r.ref(m.Market), m.Seq)
 		r.printBook(w, m.Book)

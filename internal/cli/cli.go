@@ -39,8 +39,10 @@ streams
   watch markets | book <market> | trades <market> | account [address]
   ticker                                 index prices and best bid / ask
 
-A market is <asset>:now, <asset>:next or <asset>:<start>, such as btc:next
-or eth:1800000000; prices are in USD, 0.001 to 0.999; quantities in
+A market is <asset>:<offset>, the start of its window (Unix seconds for a
+price asset, game seconds for a score asset), such as ETH:1800000000 or
+NHL_TB_MON_261202:900; a price asset's is also <asset>:now or <asset>:next,
+such as BTC:next. Prices are in USD, 0.001 to 0.999; quantities in
 contracts. --json prints the API's JSON instead.`
 
 // The environment variables the command reads.
@@ -61,8 +63,8 @@ type Config struct {
 // needs is what a command uses of the config.
 type needs uint8
 
-// Every command needs the trading service, for the assets' names and the
-// slots' length.
+// Every command needs the trading service, for the assets: their names,
+// kinds and window lengths.
 const (
 	needTrading needs = 1 << iota
 	needMonitor
@@ -103,8 +105,7 @@ type runner struct {
 	now  func() time.Time
 	name string // the command's
 
-	assets   map[flow.Asset]string // names, from Info
-	slotSecs int64                 // a market's length
+	assets map[flow.Asset]flow.AssetInfo // from Info
 }
 
 // Run runs the command args with cfg, writing to out.
@@ -132,12 +133,12 @@ func Run(ctx context.Context, cfg Config, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if info.SlotSecs <= 0 {
-		return fmt.Errorf("the trading service at %s gave no slot length", cfg.Client.Trading)
-	}
-	r.assets, r.slotSecs = make(map[flow.Asset]string, len(info.Assets)), info.SlotSecs
+	r.assets = make(map[flow.Asset]flow.AssetInfo, len(info.Assets))
 	for _, a := range info.Assets {
-		r.assets[a.Code] = a.Name
+		if a.WindowSecs <= 0 {
+			return fmt.Errorf("the trading service at %s gave asset %s no window length", cfg.Client.Trading, a.Name)
+		}
+		r.assets[a.Code] = a
 	}
 	err = cmd.run(ctx, r, args[1:])
 	if errors.Is(err, errUsage) {

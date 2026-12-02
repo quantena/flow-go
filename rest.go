@@ -9,8 +9,8 @@ import (
 )
 
 // Info is the trading service's GET /info: the chain commands are signed
-// for, the vault deposits go to and its token, the fees, the assets and
-// the length of a market's slot.
+// for, the vault deposits go to and its token, the fees and the assets
+// registered.
 type Info struct {
 	ChainID       uint64         `json:"chainId"`
 	Vault         common.Address `json:"vault"`
@@ -18,14 +18,18 @@ type Info struct {
 	FeeRateBps    int64          `json:"feeRateBps"`    // taker fee: rate × p × (1 − p) per contract
 	WithdrawalFee Micros         `json:"withdrawalFee"` // kept from every withdrawal
 	MinPayout     Micros         `json:"minPayout"`     // least a withdrawal pays out after its fee
-	Assets        []AssetInfo    `json:"assets"`
-	SlotSecs      int64          `json:"slotSecs"` // a market's length
+	Assets        []AssetInfo    `json:"assets"`        // by code
 }
 
-// AssetInfo is an asset's code and name, such as 1 and "btc".
+// AssetInfo is a registered asset: its code, its name, such as "BTC" or
+// "NHL_TB_MON_261202", what its markets are on, and the length of their
+// windows: seconds of wall-clock time for a price asset, of game time for
+// a score asset.
 type AssetInfo struct {
-	Code Asset  `json:"code"`
-	Name string `json:"name"`
+	Code       Asset  `json:"code"`
+	Name       string `json:"name"`
+	Kind       Kind   `json:"kind"`
+	WindowSecs int64  `json:"windowSecs"`
 }
 
 // Lot is a quantity at a price: a fill or a book level.
@@ -35,16 +39,33 @@ type Lot struct {
 }
 
 // Market is a market. It is open for orders until it closes; once settled,
-// it has an outcome.
+// it has an outcome, yes or no. Its window is in Price or Score, as its
+// kind.
 type Market struct {
-	ID        MarketID  `json:"id"`
-	Asset     string    `json:"asset"` // its name
+	ID      MarketID     `json:"id"`
+	Asset   string       `json:"asset"` // its name
+	Kind    Kind         `json:"kind"`
+	Open    bool         `json:"open"`
+	Outcome string       `json:"outcome,omitempty"`
+	Price   *PriceWindow `json:"price,omitempty"`
+	Score   *ScoreWindow `json:"score,omitempty"`
+}
+
+// PriceWindow is a price market's window. Its outcome is yes if Close is
+// above Threshold.
+type PriceWindow struct {
 	Start     time.Time `json:"start"`
-	End       time.Time `json:"end"`
-	Open      bool      `json:"open"`
+	End       time.Time `json:"end"`                 // when trading stops
 	Threshold string    `json:"threshold,omitempty"` // price at Start, once known
 	Close     string    `json:"close,omitempty"`     // price at End, once known
-	Outcome   string    `json:"outcome,omitempty"`   // once settled: yes if Close is above Threshold, else no
+}
+
+// ScoreWindow is a score market's window, in seconds of game time from
+// the start of the game: From included, To excluded. Its outcome is yes
+// if the game scores within it.
+type ScoreWindow struct {
+	From int64 `json:"from"`
+	To   int64 `json:"to"`
 }
 
 // Book is a market's book, best prices first.
@@ -136,11 +157,12 @@ type WithdrawalEvent struct {
 }
 
 // Payout is what an account's position in a settled market was paid.
+// Threshold and Close are a price market's prices.
 type Payout struct {
 	Time      time.Time `json:"time"`
 	Market    MarketID  `json:"market"`
-	Threshold string    `json:"threshold"`
-	Close     string    `json:"close"`
+	Threshold string    `json:"threshold,omitempty"`
+	Close     string    `json:"close,omitempty"`
 	Outcome   string    `json:"outcome"`
 	Position  Qty       `json:"position"` // > 0 YES, < 0 NO
 	Cost      Micros    `json:"cost"`     // what the position had cost

@@ -1,7 +1,8 @@
-// Package flow is the API of flow, a venue for binary markets on whether
-// an asset's USD price ends a time slot above where it started: the units,
-// the JSON forms of the trading service's and the monitor's answers, and
-// the monitor's feed messages.
+// Package flow is the API of flow, a venue for binary markets over short
+// windows: whether an asset's USD price ends a window above where it
+// started, or whether a game scores within a window of its clock. It holds
+// the units, the JSON forms of the trading service's and the monitor's
+// answers, and the monitor's feed messages.
 //
 // Each contract pays 1 USD to the winning side. Buying is long YES and
 // selling is short YES, that is long NO. Prices are in ticks of 0.001 USD,
@@ -69,28 +70,44 @@ const (
 	FOK                // fill completely or cancel without trading
 )
 
-// Asset is the code of an asset markets are listed on. Info lists the
-// assets with their names.
-type Asset uint8
+// Asset is the code of an asset markets are listed on. Assets are
+// registered and retired while the venue runs, and a code is never reused:
+// Info lists the assets registered now.
+type Asset uint32
 
-// MarketID identifies a market: its asset's code in the high bits, its
-// start in Unix seconds in the low 40.
+// Kind is what an asset's markets are on.
+type Kind string
+
+const (
+	// KindPrice markets ask whether the asset's USD price ends a window
+	// above where it started; windows are of wall-clock time.
+	KindPrice Kind = "price"
+	// KindScore markets ask whether a game scores within a window of its
+	// game clock.
+	KindScore Kind = "score"
+)
+
+// MarketID identifies a market: its asset's code in the high 32 bits, the
+// offset of its window in the low 32. A price market's offset is its start
+// in Unix seconds; a score market's is the second of game time its window
+// starts at.
 type MarketID uint64
 
-const startBits = 40
+const offsetBits = 32
 
-// NewMarketID returns the id of asset a's market starting at start, Unix
-// seconds.
-func NewMarketID(a Asset, start int64) MarketID {
-	return MarketID(uint64(a)<<startBits | uint64(start))
+// NewMarketID returns the id of asset a's market whose window starts at
+// offset.
+func NewMarketID(a Asset, offset uint32) MarketID {
+	return MarketID(uint64(a)<<offsetBits | uint64(offset))
 }
 
 // Asset returns the market's asset.
 func (id MarketID) Asset() Asset {
-	return Asset(uint64(id) >> startBits)
+	return Asset(uint64(id) >> offsetBits)
 }
 
-// Start returns the market's start, Unix seconds.
-func (id MarketID) Start() int64 {
-	return int64(uint64(id) & (1<<startBits - 1))
+// Offset returns the start of the market's window: Unix seconds for a
+// price market, game seconds for a score market.
+func (id MarketID) Offset() uint32 {
+	return uint32(id)
 }

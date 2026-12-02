@@ -18,36 +18,51 @@ import (
 const (
 	btc flow.Asset = 1
 	eth flow.Asset = 2
+	nhl flow.Asset = 3
 )
 
-var info = flow.Info{ChainID: 84532, Assets: []flow.AssetInfo{{Code: btc, Name: "btc"}, {Code: eth, Name: "eth"}}, SlotSecs: 300}
+var info = flow.Info{ChainID: 84532, Assets: []flow.AssetInfo{
+	{Code: btc, Name: "BTC", Kind: flow.KindPrice, WindowSecs: 300},
+	{Code: eth, Name: "ETH", Kind: flow.KindPrice, WindowSecs: 300},
+	{Code: nhl, Name: "NHL_TB_MON_261202", Kind: flow.KindScore, WindowSecs: 300},
+}}
 
 func TestParseMarket(t *testing.T) {
 	r := &runner{
-		now:      func() time.Time { return time.Unix(1_800_000_123, 0) },
-		assets:   map[flow.Asset]string{btc: "btc", eth: "eth"},
-		slotSecs: 300,
+		now:    func() time.Time { return time.Unix(1_800_000_123, 0) },
+		assets: map[flow.Asset]flow.AssetInfo{},
+	}
+	for _, a := range info.Assets {
+		r.assets[a.Code] = a
 	}
 	for _, c := range []struct {
 		in   string
 		want flow.MarketID
 	}{
 		{"btc:now", flow.NewMarketID(btc, 1_800_000_000)},
-		{"eth:next", flow.NewMarketID(eth, 1_800_000_300)},
-		{"btc:1800000600", flow.NewMarketID(btc, 1_800_000_600)},
-		{"2200823255552", flow.NewMarketID(eth, 1_800_000_000)},
+		{"ETH:next", flow.NewMarketID(eth, 1_800_000_300)},
+		{"BTC:1800000600", flow.NewMarketID(btc, 1_800_000_600)},
+		{"10389934592", flow.NewMarketID(eth, 1_800_000_000)},
+		{"NHL_TB_MON_261202:0", flow.NewMarketID(nhl, 0)},
+		{"nhl_tb_mon_261202:900", flow.NewMarketID(nhl, 900)},
 	} {
 		if got, err := r.parseMarket(c.in); err != nil || got != c.want {
 			t.Errorf("%s: %d, %v; want %d", c.in, got, err, c.want)
 		}
 	}
-	for _, in := range []string{"doge:now", "btc:1800000001", "btc:", "btc:later", "1800000000", "x"} {
+	for _, in := range []string{"doge:now", "btc:1800000001", "btc:", "btc:later", "1800000000", "x", "NHL_TB_MON_261202:now", "NHL_TB_MON_261202:100", "btc:4294967296"} {
 		if _, err := r.parseMarket(in); err == nil {
 			t.Errorf("%s parsed", in)
 		}
 	}
-	if s := r.ref(flow.NewMarketID(eth, 1_800_000_300)); s != "eth:1800000300" {
+	if s := r.ref(flow.NewMarketID(eth, 1_800_000_300)); s != "ETH:1800000300" {
 		t.Errorf("ref %s", s)
+	}
+	if s := r.window(flow.NewMarketID(nhl, 900)); s != "15:00–20:00" {
+		t.Errorf("window %s", s)
+	}
+	if s := r.window(flow.NewMarketID(btc, 1_800_000_000)); s != "Jan 15 08:00–08:05" {
+		t.Errorf("window %s", s)
 	}
 }
 
@@ -90,8 +105,9 @@ func fake(t *testing.T, m flow.MarketID) *httptest.Server {
 		case "/info":
 			json.NewEncoder(w).Encode(info)
 		case "/markets":
-			json.NewEncoder(w).Encode([]flow.Market{{ID: m, Asset: "btc", Open: true, Threshold: "97000.00"}})
-		case "/markets/2200823255552/book":
+			json.NewEncoder(w).Encode([]flow.Market{{ID: m, Asset: "ETH", Kind: flow.KindPrice, Open: true,
+				Price: &flow.PriceWindow{Start: time.Unix(1_800_000_000, 0), End: time.Unix(1_800_000_300, 0), Threshold: "97000.00"}}})
+		case "/markets/10389934592/book":
 			json.NewEncoder(w).Encode(flow.Book{Bids: []flow.Lot{{Price: 400, Qty: 2}}, Asks: []flow.Lot{{Price: 600, Qty: 1}, {Price: 650, Qty: 3}}})
 		case "/accounts/0x0000000000000000000000000000000000000002":
 			json.NewEncoder(w).Encode(flow.Account{Positions: []flow.Position{{Market: m, Qty: -2, Cost: 900_000}}})
@@ -115,7 +131,7 @@ func TestRun(t *testing.T) {
 	url := fake(t, m).URL
 	cfg := Config{Client: client.Config{Trading: url, Monitor: url}}
 
-	out, err := run(cfg, "book", "eth:1800000000")
+	out, err := run(cfg, "book", "ETH:1800000000")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +144,7 @@ func TestRun(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(out), &ms) != nil || len(ms) != 1 || ms[0].ID != m {
 		t.Fatalf("markets json %q, %v", out, err)
 	}
-	if out, err := run(cfg, "markets"); err != nil || !strings.Contains(out, "eth:1800000000") || !strings.Contains(out, "97000.00") {
+	if out, err := run(cfg, "markets"); err != nil || !strings.Contains(out, "ETH:1800000000") || !strings.Contains(out, "97000.00") {
 		t.Fatalf("markets %q, %v", out, err)
 	}
 	if _, err := run(cfg, "account", "0x0000000000000000000000000000000000000001"); err == nil || !strings.Contains(err.Error(), "no account") {
