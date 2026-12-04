@@ -38,14 +38,17 @@ type Lot struct {
 	Qty   Qty  `json:"qty"`
 }
 
-// Market is a market. It is open for orders until it closes; once settled,
-// it has an outcome, yes or no. Its window is in Price or Score, as its
-// kind.
+// Market is a market. It is open for orders until it closes; while its
+// asset is halted, it takes no orders and has none resting. Once settled,
+// it has an outcome: yes, no or void. A void market paid its pot back to
+// the positions pro rata to their cost. Its window is in Price or Score,
+// as its kind.
 type Market struct {
 	ID      MarketID     `json:"id"`
 	Asset   string       `json:"asset"` // its name
 	Kind    Kind         `json:"kind"`
 	Open    bool         `json:"open"`
+	Halted  bool         `json:"halted,omitempty"`
 	Outcome string       `json:"outcome,omitempty"`
 	Price   *PriceWindow `json:"price,omitempty"`
 	Score   *ScoreWindow `json:"score,omitempty"`
@@ -62,10 +65,12 @@ type PriceWindow struct {
 
 // ScoreWindow is a score market's window, in seconds of game time from
 // the start of the game: From included, To excluded. Its outcome is yes
-// if the game scores within it.
+// if the game scores within it, void if the window could not be decided.
+// Result is that outcome as the oracle gave it, before the market settles.
 type ScoreWindow struct {
-	From int64 `json:"from"`
-	To   int64 `json:"to"`
+	From   int64  `json:"from"`
+	To     int64  `json:"to"`
+	Result string `json:"result,omitempty"`
 }
 
 // Book is a market's book, best prices first.
@@ -163,7 +168,7 @@ type Payout struct {
 	Market    MarketID  `json:"market"`
 	Threshold string    `json:"threshold,omitempty"`
 	Close     string    `json:"close,omitempty"`
-	Outcome   string    `json:"outcome"`
+	Outcome   string    `json:"outcome"`  // yes, no or void
 	Position  Qty       `json:"position"` // > 0 YES, < 0 NO
 	Cost      Micros    `json:"cost"`     // what the position had cost
 	Amount    Micros    `json:"amount"`   // paid

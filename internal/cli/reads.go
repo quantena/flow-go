@@ -70,6 +70,8 @@ func (r *runner) markets(w io.Writer, ms []flow.Market) {
 		switch {
 		case m.Outcome != "":
 			state = "settled"
+		case m.Open && m.Halted:
+			state = "halted"
 		case m.Open && m.Price != nil && now.Before(m.Price.Start):
 			state = "ahead"
 		case m.Open:
@@ -79,7 +81,11 @@ func (r *runner) markets(w io.Writer, ms []flow.Market) {
 		if m.Price != nil {
 			th, cl = m.Price.Threshold, m.Price.Close
 		}
-		rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\t%s\t%s", r.ref(m.ID), r.window(m.ID), state, dash(th), dash(cl), dash(m.Outcome)))
+		out := m.Outcome
+		if out == "" && m.Score != nil && m.Score.Result != "" {
+			out = m.Score.Result + " (to settle)"
+		}
+		rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\t%s\t%s", r.ref(m.ID), r.window(m.ID), state, dash(th), dash(cl), dash(out)))
 	}
 	table(w, rows...)
 }

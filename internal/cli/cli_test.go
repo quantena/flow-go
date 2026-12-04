@@ -186,3 +186,18 @@ func TestRun(t *testing.T) {
 		t.Errorf("no command: %q, %v", out, err)
 	}
 }
+
+// A score market shows its halt and, before it settles, its result.
+func TestScoreMarkets(t *testing.T) {
+	const nhl = flow.Asset(3)
+	r := &runner{now: time.Now, assets: map[flow.Asset]flow.AssetInfo{nhl: {Code: nhl, Name: "NHL_X", Kind: flow.KindScore, WindowSecs: 300}}}
+	var b strings.Builder
+	r.markets(&b, []flow.Market{
+		{ID: flow.NewMarketID(nhl, 0), Kind: flow.KindScore, Score: &flow.ScoreWindow{From: 0, To: 300, Result: "void"}},
+		{ID: flow.NewMarketID(nhl, 300), Kind: flow.KindScore, Open: true, Halted: true, Score: &flow.ScoreWindow{From: 300, To: 600}},
+	})
+	out := b.String()
+	if !strings.Contains(out, "void (to settle)") || !strings.Contains(out, "NHL_X:300  5:00–10:00  halted") {
+		t.Fatalf("markets:\n%s", out)
+	}
+}
