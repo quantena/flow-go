@@ -15,6 +15,10 @@ placed, err := c.Place(ctx, client.Order{
 })
 ```
 
+`Batch` cancels orders and then places others in one step, so book
+readers see a requote as one update; each command succeeds or fails on
+its own.
+
 ## CLI
 
 ```sh

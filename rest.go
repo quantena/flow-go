@@ -187,6 +187,22 @@ type Placed struct {
 	Fills    []Lot       `json:"fills"`
 }
 
+// Batched is the outcome of a batch: one result per cancel and per
+// order, in the request's order.
+type Batched struct {
+	Cancels []BatchResult `json:"cancels"`
+	Orders  []BatchResult `json:"orders"`
+}
+
+// BatchResult is the outcome of one command of a batch. Status is what the
+// command alone would have answered: 204 for a cancel done, 200 for an
+// order placed, with Placed; otherwise an error status and Error.
+type BatchResult struct {
+	Status int     `json:"status"`
+	Error  string  `json:"error,omitempty"`
+	Placed *Placed `json:"placed,omitempty"`
+}
+
 // Canceled lists the orders a cancel-all canceled.
 type Canceled struct {
 	Canceled []common.Hash `json:"canceled"`
@@ -204,6 +220,23 @@ type PlaceRequest struct {
 type CancelRequest struct {
 	Signature hexutil.Bytes `json:"signature"`
 }
+
+// SignedCancel is a cancel of order Order, signed as for
+// POST /orders/{hash}/cancel.
+type SignedCancel struct {
+	Order     common.Hash   `json:"order"`
+	Signature hexutil.Bytes `json:"signature"`
+}
+
+// BatchRequest is the body of POST /orders/batch: cancels, then orders,
+// applied in one step, each on its own (see MaxBatch).
+type BatchRequest struct {
+	Cancels []SignedCancel `json:"cancels"`
+	Orders  []PlaceRequest `json:"orders"`
+}
+
+// MaxBatch is the most commands, cancels and orders together, in a batch.
+const MaxBatch = 32
 
 // CancelAllRequest is the body of POST /orders/cancel-all.
 type CancelAllRequest struct {

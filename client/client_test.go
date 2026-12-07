@@ -55,6 +55,24 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.t.Errorf("order %+v", o)
 		}
 		reply(flow.Placed{Hash: h, Filled: 3, Fills: []flow.Lot{{Price: 600, Qty: 3}}})
+	case r.URL.Path == "/orders/batch":
+		var req flow.BatchRequest
+		json.NewDecoder(r.Body).Decode(&req)
+		res := flow.Batched{}
+		for _, c := range req.Cancels {
+			signedBy(f.domain.CancelHash(c.Order), c.Signature)
+			res.Cancels = append(res.Cancels, flow.BatchResult{Status: http.StatusNoContent})
+		}
+		res.Cancels[1] = flow.BatchResult{Status: http.StatusNotFound, Error: "no such order"}
+		for _, o := range req.Orders {
+			h, err := f.domain.OrderHash(o.Order)
+			if err != nil {
+				f.t.Fatal(err)
+			}
+			signedBy(h, o.Signature)
+			res.Orders = append(res.Orders, flow.BatchResult{Status: http.StatusOK, Placed: &flow.Placed{Hash: h, Rested: flow.Qty(o.Order.Qty)}})
+		}
+		reply(res)
 	case strings.HasSuffix(r.URL.Path, "/cancel"):
 		var req flow.CancelRequest
 		json.NewDecoder(r.Body).Decode(&req)
@@ -103,6 +121,15 @@ func TestCommands(t *testing.T) {
 	}
 	if err := c.Cancel(ctx, common.Hash{7}); err != nil {
 		t.Fatal(err)
+	}
+	b, err := c.Batch(ctx, []common.Hash{{1}, {2}}, []Order{
+		{Market: market, Side: flow.Buy, Price: 480, Qty: 5, TIF: flow.GTC, PostOnly: true},
+		{Market: market, Side: flow.Sell, Price: 520, Qty: 4, TIF: flow.GTC, PostOnly: true},
+	})
+	var batchErr *APIError
+	if err != nil || b.Cancels[0] != nil || !errors.As(b.Cancels[1], &batchErr) || batchErr.Status != http.StatusNotFound ||
+		b.Orders[0].Err != nil || b.Orders[0].Rested != 5 || b.Orders[1].Rested != 4 || b.Orders[0].Hash == b.Orders[1].Hash {
+		t.Fatalf("batch %+v, %v", b, err)
 	}
 	if hs, err := c.CancelAll(ctx, market); err != nil || len(hs) != 1 {
 		t.Fatalf("cancel-all %v, %v", hs, err)
