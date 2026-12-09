@@ -151,14 +151,17 @@ func (r *runner) printAccount(w io.Writer, a flow.Account, mids map[flow.MarketI
 	if !ok {
 		equity += " (positions without a mid at cost)"
 	}
-	table(w,
-		"address\t"+a.Address.Hex(),
-		"cash\t"+usd(a.Cash),
-		"locked\t"+usd(a.Locked),
-		"available\t"+usd(a.Available),
-		"withdrawable\t"+usd(a.Withdrawable),
-		"equity at mid\t"+equity,
-	)
+	rows := []string{
+		"address\t" + a.Address.Hex(),
+		"cash\t" + usd(a.Cash),
+		"locked\t" + usd(a.Locked),
+		"available\t" + usd(a.Available),
+		"withdrawable\t" + usd(a.Withdrawable),
+	}
+	if c := a.Credit; c != nil {
+		rows = append(rows, "credit\t"+usd(c.Amount)+", unspent expires "+c.Expires.Local().Format(time.DateTime))
+	}
+	table(w, append(rows, "equity at mid\t"+equity)...)
 	if len(a.Positions) > 0 {
 		fmt.Fprintln(w)
 		rows := []string{"MARKET\tWINDOW\tPOSITION\tCOST\tAVG\tMID\tPNL AT MID"}

@@ -201,3 +201,19 @@ func TestScoreMarkets(t *testing.T) {
 		t.Fatalf("markets:\n%s", out)
 	}
 }
+
+// An account shows its credit only in a credit deployment.
+func TestAccountCredit(t *testing.T) {
+	r := &runner{now: time.Now}
+	var b strings.Builder
+	r.printAccount(&b, flow.Account{Cash: 50 * flow.USD}, nil)
+	if strings.Contains(b.String(), "credit") {
+		t.Fatalf("account without credit:\n%s", b.String())
+	}
+	b.Reset()
+	exp := time.Date(2026, 12, 16, 12, 0, 0, 0, time.Local)
+	r.printAccount(&b, flow.Account{Cash: 50 * flow.USD, Credit: &flow.Credit{Amount: 100 * flow.USD, Expires: exp}}, nil)
+	if !strings.Contains(b.String(), "credit         100.00, unspent expires 2026-12-16 12:00:00") {
+		t.Fatalf("account with credit:\n%s", b.String())
+	}
+}

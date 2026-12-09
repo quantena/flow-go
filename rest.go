@@ -108,16 +108,29 @@ type Withdrawal struct {
 // Account is a trader's account. Opening a position costs its maximum
 // loss, and resting orders lock what they would cost if filled: Available
 // is the cash neither holds.
+//
+// In a credit deployment, Cash is the unspent credit, the only money that
+// can be bet, and Credit the grant it came from. What closing a position
+// pays back leaves the cash: beyond the position's cost it is gains, which
+// are Withdrawable and never bet.
 type Account struct {
 	Address         common.Address `json:"address"`
 	Cash            Micros         `json:"cash"` // negative while in debt after a reorg
 	Locked          Micros         `json:"locked"`
 	Available       Micros         `json:"available"`
-	Withdrawable    Micros         `json:"withdrawable"`    // available beyond deposits not yet final
-	WithdrawalNonce uint64         `json:"withdrawalNonce"` // to sign the next withdrawal with
+	Withdrawable    Micros         `json:"withdrawable"`     // available beyond deposits not yet final; with credit, the gains
+	Credit          *Credit        `json:"credit,omitempty"` // the grant held, in a credit deployment
+	WithdrawalNonce uint64         `json:"withdrawalNonce"`  // to sign the next withdrawal with
 	Positions       []Position     `json:"positions"`
 	Orders          []Order        `json:"orders"`
 	Withdrawals     []Withdrawal   `json:"withdrawals"` // requested, payment not yet confirmed
+}
+
+// Credit is a grant of credit: what was granted, and when what is unspent
+// of it is taken back.
+type Credit struct {
+	Amount  Micros    `json:"amount"`
+	Expires time.Time `json:"expires"`
 }
 
 // Page is a page of history, newest first. Next, if set, is the key to ask
