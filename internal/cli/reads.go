@@ -21,15 +21,19 @@ func runInfo(ctx context.Context, r *runner, args []string) error {
 		return err
 	}
 	return r.print(info, func(w io.Writer) {
-		table(w,
+		rows := []string{
 			fmt.Sprintf("chain\t%d", info.ChainID),
-			"vault\t"+info.Vault.Hex(),
-			"token\t"+info.Token.Hex(),
+			"vault\t" + info.Vault.Hex(),
+			"token\t" + info.Token.Hex(),
 			fmt.Sprintf("taker fee\t%d bps × p × (1 − p) per contract", info.FeeRateBps),
-			"withdrawal fee\t"+usd(info.WithdrawalFee),
-			"min payout\t"+usd(info.MinPayout),
-		)
-		rows := []string{"ASSET\tCODE\tKIND\tWINDOW"}
+			"withdrawal fee\t" + usd(info.WithdrawalFee),
+			"min payout\t" + usd(info.MinPayout),
+		}
+		if p := info.MaxCreditPrice; p > 0 {
+			rows = append(rows, fmt.Sprintf("credit price cap\tbuy at %s or less, sell at %s or more", price(p), price(flow.MaxTick+1-p)))
+		}
+		table(w, rows...)
+		rows = []string{"ASSET\tCODE\tKIND\tWINDOW"}
 		for _, a := range info.Assets {
 			rows = append(rows, fmt.Sprintf("%s\t%d\t%s\t%ds", a.Name, a.Code, a.Kind, a.WindowSecs))
 		}

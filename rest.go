@@ -11,14 +11,19 @@ import (
 // Info is the trading service's GET /info: the chain commands are signed
 // for, the vault deposits go to and its token, the fees and the assets
 // registered.
+//
+// A credit deployment caps the price of every order: MaxCreditPrice is
+// the most a contract of either side may cost, so buys are priced at it
+// or below and sells at MaxTick + 1 − MaxCreditPrice or above.
 type Info struct {
-	ChainID       uint64         `json:"chainId"`
-	Vault         common.Address `json:"vault"`
-	Token         common.Address `json:"token"`
-	FeeRateBps    int64          `json:"feeRateBps"`    // taker fee: rate × p × (1 − p) per contract
-	WithdrawalFee Micros         `json:"withdrawalFee"` // kept from every withdrawal
-	MinPayout     Micros         `json:"minPayout"`     // least a withdrawal pays out after its fee
-	Assets        []AssetInfo    `json:"assets"`        // by code
+	ChainID        uint64         `json:"chainId"`
+	Vault          common.Address `json:"vault"`
+	Token          common.Address `json:"token"`
+	FeeRateBps     int64          `json:"feeRateBps"`               // taker fee: rate × p × (1 − p) per contract
+	WithdrawalFee  Micros         `json:"withdrawalFee"`            // kept from every withdrawal
+	MinPayout      Micros         `json:"minPayout"`                // least a withdrawal pays out after its fee
+	MaxCreditPrice Tick           `json:"maxCreditPrice,omitempty"` // in a credit deployment only
+	Assets         []AssetInfo    `json:"assets"`                   // by code
 }
 
 // AssetInfo is a registered asset: its code, its name, such as "BTC" or

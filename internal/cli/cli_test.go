@@ -217,3 +217,16 @@ func TestAccountCredit(t *testing.T) {
 		t.Fatalf("account with credit:\n%s", b.String())
 	}
 }
+
+// Info shows the credit price cap only in a credit deployment.
+func TestInfoCreditCap(t *testing.T) {
+	cfg := Config{Client: client.Config{Trading: fake(t, flow.NewMarketID(eth, 1_800_000_000)).URL}}
+	if out, err := run(cfg, "info"); err != nil || strings.Contains(out, "credit") {
+		t.Fatalf("info %q, %v", out, err)
+	}
+	info.MaxCreditPrice = 600
+	t.Cleanup(func() { info.MaxCreditPrice = 0 })
+	if out, err := run(cfg, "info"); err != nil || !strings.Contains(out, "buy at 0.600 or less, sell at 0.400 or more") {
+		t.Fatalf("credit info %q, %v", out, err)
+	}
+}
