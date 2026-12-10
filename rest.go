@@ -35,8 +35,8 @@ type Info struct {
 // counted since the trader's first grant or last withdrawal
 // (Account.VolumeSince): at least MinVolume, and VolumeMultiple times the
 // amount withdrawn. Volume is what the trader's positions held to
-// settlement cost, of those that cost at most MaxOpenPrice a contract (see
-// Volume).
+// settlement cost, fees included, of those that cost at most MaxOpenPrice
+// a contract (see Volume).
 type CreditTerms struct {
 	MaxPrice       Tick   `json:"maxPrice"`
 	MaxCredit      Micros `json:"maxCredit"`
@@ -170,10 +170,11 @@ type CreditGrant struct {
 }
 
 // Volume is a trader's volume in a deployment's markets since a time, of
-// positions that cost at most a price a contract, fees not counted (the
-// monitor's GET /accounts/{a}/volume): Settled, what the positions held to
-// a settlement since then cost, and Pending, what those open now cost.
-// What a position closed before settlement cost does not count.
+// positions that cost at most a price a contract, fees included (the
+// monitor's GET /accounts/{a}/volume). Settled is what the positions that
+// settled since then cost, of those opened since then and never closed, in
+// full or in part, and not void. Pending is what those open now cost, fees
+// and closes not looked at.
 type Volume struct {
 	Settled Micros `json:"settled"`
 	Pending Micros `json:"pending"`
