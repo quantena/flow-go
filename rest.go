@@ -221,6 +221,36 @@ type WithdrawalEvent struct {
 	Tx     *common.Hash `json:"tx,omitempty"`
 }
 
+// CreditEvent is an event of an account's credit, in a credit deployment
+// (the monitor's GET /accounts/{a}/credits). By Kind:
+//   - grant: Amount of credit granted, which expires at Expires;
+//   - expiry: Amount, what was unspent of a grant, taken back;
+//   - close: positions in Market that cost Cost closed, or settled, for
+//     Proceeds; Amount is the gains, 0 for a loss (see CreditTerms);
+//   - withdrawal: Amount of gains withdrawn as withdrawal ID, Fee of it
+//     kept; Paid, by Tx, once paid.
+type CreditEvent struct {
+	Time     time.Time    `json:"time"`
+	Kind     string       `json:"kind"` // grant, expiry, close or withdrawal
+	Amount   Micros       `json:"amount"`
+	Expires  *time.Time   `json:"expires,omitempty"`
+	Market   MarketID     `json:"market,omitempty"`
+	Cost     Micros       `json:"cost,omitempty"`
+	Proceeds Micros       `json:"proceeds,omitempty"`
+	ID       uint64       `json:"id,omitempty"`
+	Fee      Micros       `json:"fee,omitempty"`
+	Paid     bool         `json:"paid,omitempty"`
+	Tx       *common.Hash `json:"tx,omitempty"`
+}
+
+// The kinds of CreditEvent.
+const (
+	CreditGranted    = "grant"
+	CreditExpired    = "expiry"
+	CreditClosed     = "close"
+	CreditWithdrawal = "withdrawal"
+)
+
 // Payout is what an account's position in a settled market was paid.
 // Threshold and Close are a price market's prices.
 type Payout struct {

@@ -86,6 +86,12 @@ func (c *Client) Withdrawals(ctx context.Context, a common.Address, r Range) (fl
 	return page[flow.WithdrawalEvent](ctx, c, a, "withdrawals", r)
 }
 
+// Credits returns a page of a's credit events, in a credit deployment:
+// grants, expiries, closes with their gains, and withdrawals.
+func (c *Client) Credits(ctx context.Context, a common.Address, r Range) (flow.Page[flow.CreditEvent], error) {
+	return page[flow.CreditEvent](ctx, c, a, "credits", r)
+}
+
 func page[T any](ctx context.Context, c *Client, a common.Address, kind string, r Range) (flow.Page[T], error) {
 	var p flow.Page[T]
 	return p, c.call(ctx, http.MethodGet, c.cfg.Monitor, "/accounts/"+a.Hex()+"/"+kind+r.query(), nil, &p)

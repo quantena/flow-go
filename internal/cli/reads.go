@@ -279,8 +279,39 @@ func runHistory(ctx context.Context, r *runner, args []string) error {
 			table(w, rows...)
 			next(w, p.Next)
 		})
+	case "credits":
+		p, err := r.c.Credits(ctx, a, *rg)
+		if err != nil {
+			return err
+		}
+		return r.print(p, func(w io.Writer) {
+			rows := []string{"TIME (UTC)\tEVENT\tAMOUNT\tDETAIL"}
+			for _, e := range p.Items {
+				rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s", stamp(e.Time), e.Kind, usd(e.Amount), r.creditDetail(e)))
+			}
+			table(w, rows...)
+			next(w, p.Next)
+		})
 	}
 	return errUsage
+}
+
+// creditDetail describes credit event e beyond its kind and amount.
+func (r *runner) creditDetail(e flow.CreditEvent) string {
+	switch e.Kind {
+	case flow.CreditGranted:
+		if e.Expires != nil {
+			return "expires " + stamp(*e.Expires)
+		}
+	case flow.CreditClosed:
+		return fmt.Sprintf("%s: cost %s, proceeds %s", r.ref(e.Market), usd(e.Cost), usd(e.Proceeds))
+	case flow.CreditWithdrawal:
+		if e.Paid && e.Tx != nil {
+			return fmt.Sprintf("#%d, fee %s, paid %s", e.ID, usd(e.Fee), e.Tx.Hex())
+		}
+		return fmt.Sprintf("#%d, fee %s, requested", e.ID, usd(e.Fee))
+	}
+	return ""
 }
 
 // address returns the address args name, if any, else the trader's.

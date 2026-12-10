@@ -25,7 +25,7 @@ reads
   markets [--settled] [--limit n] [--before cursor]
   book <market>
   account [address]                      yours by default
-  history trades|payouts|deposits|withdrawals [address] [--limit n] [--before cursor]
+  history trades|payouts|deposits|withdrawals|credits [address] [--limit n] [--before cursor]
 
 trading (FLOW_KEY)
   buy <market> <price> <qty> [--ioc | --fok] [--post-only] [--max-cost usd]

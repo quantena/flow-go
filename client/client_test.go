@@ -97,6 +97,8 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(flow.Withdrawal{ID: 5, Amount: 2_000_000, Fee: 10_000, Payout: 1_990_000})
 	case r.URL.Path == "/accounts/"+f.trader.Hex():
 		reply(flow.Account{Address: f.trader, WithdrawalNonce: 4})
+	case r.URL.Path == "/accounts/"+f.trader.Hex()+"/credits":
+		reply(flow.Page[flow.CreditEvent]{Items: []flow.CreditEvent{{Kind: flow.CreditClosed, Amount: 3, Market: market}}})
 	case r.URL.Path == "/accounts/"+f.trader.Hex()+"/trades":
 		if r.URL.RawQuery != "before=9.0&limit=2" {
 			f.t.Errorf("query %q", r.URL.RawQuery)
@@ -144,6 +146,10 @@ func TestCommands(t *testing.T) {
 	pg, err := c.Trades(ctx, c.Address(), Range{Before: "9.0", Limit: 2})
 	if err != nil || len(pg.Items) != 1 || pg.Next != "8.0" {
 		t.Fatalf("trades %+v, %v", pg, err)
+	}
+	cr, err := c.Credits(ctx, c.Address(), Range{})
+	if err != nil || len(cr.Items) != 1 || cr.Items[0].Kind != flow.CreditClosed || cr.Items[0].Market != market {
+		t.Fatalf("credits %+v, %v", cr, err)
 	}
 
 	// without a key, commands are refused before any request

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
 	flow "github.com/quantena/flow-go"
 	"github.com/quantena/flow-go/client"
@@ -243,6 +244,26 @@ func TestInfoCreditTerms(t *testing.T) {
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("credit info lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// A credit event shows what its kind carries.
+func TestCreditDetail(t *testing.T) {
+	r := &runner{now: time.Now}
+	exp := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	tx := common.HexToHash("0xbeef")
+	for _, c := range []struct {
+		e    flow.CreditEvent
+		want string
+	}{
+		{flow.CreditEvent{Kind: flow.CreditGranted, Expires: &exp}, "expires Dec 17 12:00:00"},
+		{flow.CreditEvent{Kind: flow.CreditExpired}, ""},
+		{flow.CreditEvent{Kind: flow.CreditWithdrawal, ID: 3, Fee: flow.USD}, "#3, fee 1.00, requested"},
+		{flow.CreditEvent{Kind: flow.CreditWithdrawal, ID: 3, Fee: flow.USD, Paid: true, Tx: &tx}, "#3, fee 1.00, paid " + tx.Hex()},
+	} {
+		if got := r.creditDetail(c.e); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.e, got, c.want)
 		}
 	}
 }
