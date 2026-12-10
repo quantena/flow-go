@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
@@ -169,6 +170,23 @@ func TestAPIError(t *testing.T) {
 	}
 	if _, err := New(Config{}, nil).Markets(context.Background()); !errors.Is(err, errNoURL) {
 		t.Fatalf("without url: %v", err)
+	}
+}
+
+// Volume asks the monitor for a trader's volume since a time, under a price.
+func TestVolume(t *testing.T) {
+	a := common.HexToAddress("0x00000000000000000000000000000000000000aa")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/accounts/"+a.Hex()+"/volume" || r.URL.Query().Get("since") != "2026-12-10T08:00:00Z" || r.URL.Query().Get("maxPrice") != "500" {
+			t.Errorf("request %s", r.URL)
+		}
+		io.WriteString(w, `{"settled":25000000,"pending":5000000}`)
+	}))
+	defer srv.Close()
+	since := time.Date(2026, 12, 10, 9, 0, 0, 0, time.FixedZone("CET", 3600))
+	v, err := New(Config{Monitor: srv.URL}, nil).Volume(context.Background(), a, since, 500)
+	if err != nil || v != (flow.Volume{Settled: 25 * flow.USD, Pending: 5 * flow.USD}) {
+		t.Fatalf("volume %+v, %v", v, err)
 	}
 }
 

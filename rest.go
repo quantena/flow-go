@@ -10,20 +10,38 @@ import (
 
 // Info is the trading service's GET /info: the chain commands are signed
 // for, the vault deposits go to and its token, the fees and the assets
-// registered.
-//
-// A credit deployment caps the price of every order: MaxCreditPrice is
-// the most a contract of either side may cost, so buys are priced at it
-// or below and sells at MaxTick + 1 − MaxCreditPrice or above.
+// registered, and in a credit deployment, its terms.
 type Info struct {
-	ChainID        uint64         `json:"chainId"`
-	Vault          common.Address `json:"vault"`
-	Token          common.Address `json:"token"`
-	FeeRateBps     int64          `json:"feeRateBps"`               // taker fee: rate × p × (1 − p) per contract
-	WithdrawalFee  Micros         `json:"withdrawalFee"`            // kept from every withdrawal
-	MinPayout      Micros         `json:"minPayout"`                // least a withdrawal pays out after its fee
-	MaxCreditPrice Tick           `json:"maxCreditPrice,omitempty"` // in a credit deployment only
-	Assets         []AssetInfo    `json:"assets"`                   // by code
+	ChainID       uint64         `json:"chainId"`
+	Vault         common.Address `json:"vault"`
+	Token         common.Address `json:"token"`
+	FeeRateBps    int64          `json:"feeRateBps"`       // taker fee: rate × p × (1 − p) per contract
+	WithdrawalFee Micros         `json:"withdrawalFee"`    // kept from every withdrawal
+	MinPayout     Micros         `json:"minPayout"`        // least a withdrawal pays out after its fee
+	Credit        *CreditTerms   `json:"credit,omitempty"` // in a credit deployment only
+	Assets        []AssetInfo    `json:"assets"`           // by code
+}
+
+// CreditTerms are the rules of a credit deployment.
+//
+// Credit pays at most MaxPrice for a contract of either side: buys are
+// priced at it or below, sells at MaxTick + 1 − MaxPrice or above. What is
+// unspent of a grant is taken back ExpirySecs after it was granted. A win
+// gains at most WinCapPerc percent of what its positions cost.
+//
+// A withdrawal of gains needs volume in the real deployment's markets,
+// counted since the trader's first grant or last withdrawal
+// (Account.VolumeSince): at least MinVolume, and VolumeMultiple times the
+// amount withdrawn. Volume is what the trader's positions held to
+// settlement cost, of those that cost at most MaxOpenPrice a contract (see
+// Volume).
+type CreditTerms struct {
+	MaxPrice       Tick   `json:"maxPrice"`
+	ExpirySecs     int64  `json:"expirySecs"`
+	WinCapPerc     int64  `json:"winCapPerc"`
+	MinVolume      Micros `json:"minVolume"`
+	VolumeMultiple int64  `json:"volumeMultiple"`
+	MaxOpenPrice   Tick   `json:"maxOpenPrice"`
 }
 
 // AssetInfo is a registered asset: its code, its name, such as "BTC" or
@@ -117,15 +135,17 @@ type Withdrawal struct {
 // In a credit deployment, Cash is the unspent credit, the only money that
 // can be bet, and Credit the grant it came from. What closing a position
 // pays back leaves the cash: beyond the position's cost it is gains, which
-// are Withdrawable and never bet.
+// are Withdrawable and never bet. VolumeSince is when the volume a
+// withdrawal of them needs is counted from (see CreditTerms).
 type Account struct {
 	Address         common.Address `json:"address"`
 	Cash            Micros         `json:"cash"` // negative while in debt after a reorg
 	Locked          Micros         `json:"locked"`
 	Available       Micros         `json:"available"`
-	Withdrawable    Micros         `json:"withdrawable"`     // available beyond deposits not yet final; with credit, the gains
-	Credit          *Credit        `json:"credit,omitempty"` // the grant held, in a credit deployment
-	WithdrawalNonce uint64         `json:"withdrawalNonce"`  // to sign the next withdrawal with
+	Withdrawable    Micros         `json:"withdrawable"`          // available beyond deposits not yet final; with credit, the gains
+	Credit          *Credit        `json:"credit,omitempty"`      // the grant held, in a credit deployment
+	VolumeSince     *time.Time     `json:"volumeSince,omitempty"` // in a credit deployment, once granted
+	WithdrawalNonce uint64         `json:"withdrawalNonce"`       // to sign the next withdrawal with
 	Positions       []Position     `json:"positions"`
 	Orders          []Order        `json:"orders"`
 	Withdrawals     []Withdrawal   `json:"withdrawals"` // requested, payment not yet confirmed
@@ -136,6 +156,16 @@ type Account struct {
 type Credit struct {
 	Amount  Micros    `json:"amount"`
 	Expires time.Time `json:"expires"`
+}
+
+// Volume is a trader's volume in a deployment's markets since a time, of
+// positions that cost at most a price a contract, fees not counted (the
+// monitor's GET /accounts/{a}/volume): Settled, what the positions held to
+// a settlement since then cost, and Pending, what those open now cost.
+// What a position closed before settlement cost does not count.
+type Volume struct {
+	Settled Micros `json:"settled"`
+	Pending Micros `json:"pending"`
 }
 
 // Page is a page of history, newest first. Next, if set, is the key to ask

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/ethereum/go-ethereum/common"
 	flow "github.com/quantena/flow-go"
@@ -55,6 +56,14 @@ func (c *Client) Book(ctx context.Context, m flow.MarketID) (flow.Book, error) {
 func (c *Client) Account(ctx context.Context, a common.Address) (flow.Account, error) {
 	var acct flow.Account
 	return acct, c.call(ctx, http.MethodGet, c.cfg.Monitor, "/accounts/"+a.Hex(), nil, &acct)
+}
+
+// Volume returns a's volume since since, of positions that cost at most
+// maxPrice a contract.
+func (c *Client) Volume(ctx context.Context, a common.Address, since time.Time, maxPrice flow.Tick) (flow.Volume, error) {
+	q := url.Values{"since": {since.UTC().Format(time.RFC3339)}, "maxPrice": {strconv.Itoa(int(maxPrice))}}
+	var v flow.Volume
+	return v, c.call(ctx, http.MethodGet, c.cfg.Monitor, "/accounts/"+a.Hex()+"/volume?"+q.Encode(), nil, &v)
 }
 
 // Trades returns a page of a's trades.

@@ -29,8 +29,13 @@ func runInfo(ctx context.Context, r *runner, args []string) error {
 			"withdrawal fee\t" + usd(info.WithdrawalFee),
 			"min payout\t" + usd(info.MinPayout),
 		}
-		if p := info.MaxCreditPrice; p > 0 {
-			rows = append(rows, fmt.Sprintf("credit price cap\tbuy at %s or less, sell at %s or more", price(p), price(flow.MaxTick+1-p)))
+		if c := info.Credit; c != nil {
+			rows = append(rows,
+				fmt.Sprintf("credit price cap\tbuy at %s or less, sell at %s or more", price(c.MaxPrice), price(flow.MaxTick+1-c.MaxPrice)),
+				fmt.Sprintf("credit expiry\t%s", time.Duration(c.ExpirySecs)*time.Second),
+				fmt.Sprintf("win cap\t%d%% of cost", c.WinCapPerc),
+				fmt.Sprintf("withdrawal volume\t%s and %d× the amount, of positions at %s or less", usd(c.MinVolume), c.VolumeMultiple, price(c.MaxOpenPrice)),
+			)
 		}
 		table(w, rows...)
 		rows = []string{"ASSET\tCODE\tKIND\tWINDOW"}
@@ -164,6 +169,9 @@ func (r *runner) printAccount(w io.Writer, a flow.Account, mids map[flow.MarketI
 	}
 	if c := a.Credit; c != nil {
 		rows = append(rows, "credit\t"+usd(c.Amount)+", unspent expires "+c.Expires.Local().Format(time.DateTime))
+	}
+	if t := a.VolumeSince; t != nil {
+		rows = append(rows, "volume since\t"+t.Local().Format(time.DateTime))
 	}
 	table(w, append(rows, "equity at mid\t"+equity)...)
 	if len(a.Positions) > 0 {

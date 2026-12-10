@@ -212,21 +212,34 @@ func TestAccountCredit(t *testing.T) {
 	}
 	b.Reset()
 	exp := time.Date(2026, 12, 16, 12, 0, 0, 0, time.Local)
-	r.printAccount(&b, flow.Account{Cash: 50 * flow.USD, Credit: &flow.Credit{Amount: 100 * flow.USD, Expires: exp}}, nil)
-	if !strings.Contains(b.String(), "credit         100.00, unspent expires 2026-12-16 12:00:00") {
+	since := exp.Add(-time.Hour)
+	r.printAccount(&b, flow.Account{Cash: 50 * flow.USD, Credit: &flow.Credit{Amount: 100 * flow.USD, Expires: exp}, VolumeSince: &since}, nil)
+	if !strings.Contains(b.String(), "credit         100.00, unspent expires 2026-12-16 12:00:00") ||
+		!strings.Contains(b.String(), "volume since   2026-12-16 11:00:00") {
 		t.Fatalf("account with credit:\n%s", b.String())
 	}
 }
 
-// Info shows the credit price cap only in a credit deployment.
-func TestInfoCreditCap(t *testing.T) {
+// Info shows the credit terms only in a credit deployment.
+func TestInfoCreditTerms(t *testing.T) {
 	cfg := Config{Client: client.Config{Trading: fake(t, flow.NewMarketID(eth, 1_800_000_000)).URL}}
 	if out, err := run(cfg, "info"); err != nil || strings.Contains(out, "credit") {
 		t.Fatalf("info %q, %v", out, err)
 	}
-	info.MaxCreditPrice = 600
-	t.Cleanup(func() { info.MaxCreditPrice = 0 })
-	if out, err := run(cfg, "info"); err != nil || !strings.Contains(out, "buy at 0.600 or less, sell at 0.400 or more") {
-		t.Fatalf("credit info %q, %v", out, err)
+	info.Credit = &flow.CreditTerms{MaxPrice: 600, ExpirySecs: 7 * 24 * 3600, WinCapPerc: 100, MinVolume: 25 * flow.USD, VolumeMultiple: 5, MaxOpenPrice: 500}
+	t.Cleanup(func() { info.Credit = nil })
+	out, err := run(cfg, "info")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"buy at 0.600 or less, sell at 0.400 or more",
+		"168h0m0s",
+		"100% of cost",
+		"25.00 and 5× the amount, of positions at 0.500 or less",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("credit info lacks %q:\n%s", want, out)
+		}
 	}
 }
