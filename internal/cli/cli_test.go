@@ -213,8 +213,10 @@ func TestAccountCredit(t *testing.T) {
 	b.Reset()
 	exp := time.Date(2026, 12, 16, 12, 0, 0, 0, time.Local)
 	since := exp.Add(-time.Hour)
-	r.printAccount(&b, flow.Account{Cash: 50 * flow.USD, Credit: &flow.Credit{Amount: 100 * flow.USD, Expires: exp}, VolumeSince: &since}, nil)
-	if !strings.Contains(b.String(), "credit         100.00, unspent expires 2026-12-16 12:00:00") ||
+	credits := []flow.Credit{{Amount: 20 * flow.USD, Expires: exp}, {Amount: 30 * flow.USD, Expires: exp.Add(time.Hour)}}
+	r.printAccount(&b, flow.Account{Cash: 50 * flow.USD, Credits: credits, VolumeSince: &since}, nil)
+	if !strings.Contains(b.String(), "credit         20.00 expires 2026-12-16 12:00:00") ||
+		!strings.Contains(b.String(), "credit         30.00 expires 2026-12-16 13:00:00") ||
 		!strings.Contains(b.String(), "volume since   2026-12-16 11:00:00") {
 		t.Fatalf("account with credit:\n%s", b.String())
 	}
@@ -226,7 +228,7 @@ func TestInfoCreditTerms(t *testing.T) {
 	if out, err := run(cfg, "info"); err != nil || strings.Contains(out, "credit") {
 		t.Fatalf("info %q, %v", out, err)
 	}
-	info.Credit = &flow.CreditTerms{MaxPrice: 600, ExpirySecs: 7 * 24 * 3600, WinCapPerc: 100, MinVolume: 25 * flow.USD, VolumeMultiple: 5, MaxOpenPrice: 500}
+	info.Credit = &flow.CreditTerms{MaxPrice: 600, MaxCredit: 500 * flow.USD, ExpirySecs: 7 * 24 * 3600, WinCapPerc: 100, MinVolume: 25 * flow.USD, VolumeMultiple: 5, MaxOpenPrice: 500}
 	t.Cleanup(func() { info.Credit = nil })
 	out, err := run(cfg, "info")
 	if err != nil {
@@ -234,6 +236,7 @@ func TestInfoCreditTerms(t *testing.T) {
 	}
 	for _, want := range []string{
 		"buy at 0.600 or less, sell at 0.400 or more",
+		"500.00 unspent",
 		"168h0m0s",
 		"100% of cost",
 		"25.00 and 5× the amount, of positions at 0.500 or less",

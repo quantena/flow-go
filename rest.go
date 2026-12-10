@@ -25,9 +25,11 @@ type Info struct {
 // CreditTerms are the rules of a credit deployment.
 //
 // Credit pays at most MaxPrice for a contract of either side: buys are
-// priced at it or below, sells at MaxTick + 1 − MaxPrice or above. What is
-// unspent of a grant is taken back ExpirySecs after it was granted. A win
-// gains at most WinCapPerc percent of what its positions cost.
+// priced at it or below, sells at MaxTick + 1 − MaxPrice or above. A
+// trader holds at most MaxCredit unspent: a grant is cut to what fits.
+// Grants are spent oldest first, and what is unspent of one is taken back
+// ExpirySecs after it was granted. A win gains at most WinCapPerc percent
+// of what its positions cost.
 //
 // A withdrawal of gains needs volume in the real deployment's markets,
 // counted since the trader's first grant or last withdrawal
@@ -37,6 +39,7 @@ type Info struct {
 // Volume).
 type CreditTerms struct {
 	MaxPrice       Tick   `json:"maxPrice"`
+	MaxCredit      Micros `json:"maxCredit"`
 	ExpirySecs     int64  `json:"expirySecs"`
 	WinCapPerc     int64  `json:"winCapPerc"`
 	MinVolume      Micros `json:"minVolume"`
@@ -133,7 +136,7 @@ type Withdrawal struct {
 // is the cash neither holds.
 //
 // In a credit deployment, Cash is the unspent credit, the only money that
-// can be bet, and Credit the grant it came from. What closing a position
+// can be bet, and Credits the grants it came from. What closing a position
 // pays back leaves the cash: beyond the position's cost it is gains, which
 // are Withdrawable and never bet. VolumeSince is when the volume a
 // withdrawal of them needs is counted from (see CreditTerms).
@@ -143,7 +146,7 @@ type Account struct {
 	Locked          Micros         `json:"locked"`
 	Available       Micros         `json:"available"`
 	Withdrawable    Micros         `json:"withdrawable"`          // available beyond deposits not yet final; with credit, the gains
-	Credit          *Credit        `json:"credit,omitempty"`      // the grant held, in a credit deployment
+	Credits         []Credit       `json:"credits,omitempty"`     // in a credit deployment, the grants with credit unspent, oldest first
 	VolumeSince     *time.Time     `json:"volumeSince,omitempty"` // in a credit deployment, once granted
 	WithdrawalNonce uint64         `json:"withdrawalNonce"`       // to sign the next withdrawal with
 	Positions       []Position     `json:"positions"`
@@ -151,11 +154,19 @@ type Account struct {
 	Withdrawals     []Withdrawal   `json:"withdrawals"` // requested, payment not yet confirmed
 }
 
-// Credit is a grant of credit: what was granted, and when what is unspent
-// of it is taken back.
+// Credit is a grant of credit: what is unspent of it, and when that is
+// taken back.
 type Credit struct {
 	Amount  Micros    `json:"amount"`
 	Expires time.Time `json:"expires"`
+}
+
+// CreditGrant is what the trading service's POST /credit granted: Granted,
+// the amount asked cut to what keeps the trader within MaxCredit, and the
+// trader's Credits after it.
+type CreditGrant struct {
+	Granted Micros   `json:"granted"`
+	Credits []Credit `json:"credits"`
 }
 
 // Volume is a trader's volume in a deployment's markets since a time, of
